@@ -6,6 +6,11 @@ Usage:
   python3 scripts/triage.py --file error.txt --device iphone
   python3 scripts/triage.py --demo
 
+Every successful run also writes .grandma/steps.pdf in the current folder (or --out DIR): a large-print
+(18 pt) page with the verdict in big bold letters at the top, then the numbered steps with tick boxes and
+checkpoints, the don'ts and the fallback, for the person holding the device. It never prints phone numbers
+or links from the screen.
+
 Claude reads the screenshot and passes the exact words it sees. This script never looks anything up
 online. Its scam score is a set of red flags, not proof; SKILL.md says how to use it.
 """
@@ -95,12 +100,78 @@ def triage(text, device=None):
     }
 
 
+DEVICE_NAMES = {"iphone": "iPhone or iPad", "android": "Android phone", "windows": "Windows computer",
+                "mac": "Mac", "any": "any device"}
+
+
+def verdict(res):
+    """The one-line answer for the top of the page: (headline, subline)."""
+    level = res["scam"]["level"]
+    kind = None
+    if res["match"]:
+        kind = next((e.get("scam") for e in load_kb() if e["id"] == res["match"]), None)
+    if level == "scam" or kind == "yes":
+        return "STOP: THIS IS A SCAM", "Don't call any number on the screen. Don't tap anything on it."
+    if level == "suspicious" or kind == "check":
+        return "CAREFUL: COULD BE A SCAM", "Don't use the message. Open the real app or website yourself."
+    return "SAFE: NO SCAM SIGNS", "Nothing here asks for money or a phone call. Go one step at a time."
+
+
+def steps_pdf(res):
+    """Large-print printable page. Built only from the playbook, never from the screen's own words."""
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))  # works under python3 -I too
+    sys.dont_write_bytecode = True  # keep the skill folder clean
+    from pdf_mini import PDF, text_width, to_winansi
+    head, sub = verdict(res)
+    doc = PDF(title=f"Grandma Translator: {res['title']}", base_size=18, margin=50)
+    doc.box_text(head, size=34, thickness=5)
+    doc.text(sub, bold=True, align="center", after=10)
+    doc.text(res["title"], size=24, bold=True, after=4)
+    if res["plain"]:
+        doc.text(res["plain"], after=8)
+    if res["steps"]:
+        dev = DEVICE_NAMES.get(res["steps_for"], res["steps_for"])
+        doc.text(f"Steps (for {dev}):", size=21, bold=True, after=4)
+        for i, st in enumerate(res["steps"], 1):
+            prefix = f"[   ]  {i}. "
+            hang = text_width(to_winansi(prefix), doc.base)
+            doc.text(prefix + st, hang=hang, after=5)
+            if i % 2 == 0 or i == len(res["steps"]):
+                doc.text("Checkpoint: tell your helper what the screen shows now.", size=16, bold=True, indent=hang, after=8)
+    else:
+        doc.text("This one isn't in the list of tested fixes. Read each screen to your helper before you tap.", after=8)
+    if res["dont"]:
+        doc.text("Don't:", size=21, bold=True, after=4)
+        for d in res["dont"]:
+            doc.text(f"-  {d}", hang=22, after=4)
+    if res["fallback"]:
+        doc.text("If that didn't work:", size=21, bold=True, after=4)
+        doc.text(res["fallback"], after=8)
+    doc.rule(thickness=2)
+    doc.text("Never read a password, PIN or code out loud, not even to family.", size=16, bold=True, align="center")
+    doc.text("If anything asks for money or a phone call, stop and call your helper.", size=16, align="center")
+    return doc.to_bytes()
+
+
+def write_export(res, out_dir):
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "steps.pdf"
+    path.write_bytes(steps_pdf(res))
+    try:
+        return str(path.resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return str(path)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("text", nargs="?")
     ap.add_argument("--file")
     ap.add_argument("--device", choices=DEVICES)
     ap.add_argument("--demo", action="store_true")
+    ap.add_argument("--out", default=".grandma", help="folder for the large-print steps.pdf (default .grandma)")
     a = ap.parse_args(argv)
     if a.demo:
         text = (ROOT / "samples" / "scam-popup.txt").read_text(encoding="utf-8")
@@ -114,7 +185,17 @@ def main(argv=None):
     res = triage(text, a.device)
     if "error" in res:
         print(f"error: {res['error']}", file=sys.stderr); return 2
+    head, _ = verdict(res)
+    res["verdict"] = head
+    try:
+        export = write_export(res, a.out)
+    except OSError as e:
+        export = None
+        print(f"warning: couldn't write {a.out}/steps.pdf ({e.strerror})", file=sys.stderr)
+    res["export"] = export
     print(json.dumps(res, indent=1, ensure_ascii=False))
+    if export:
+        print(f"Export: {export} (large-print steps to print or text to the person holding the device)")
     return 0
 
 

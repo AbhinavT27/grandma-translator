@@ -1,10 +1,11 @@
-import json, subprocess, sys, unittest
+import json, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import triage  # noqa: E402
 import check_script as cs  # noqa: E402
+import pdf_mini  # noqa: E402
 
 S = ROOT / "samples"
 
@@ -113,6 +114,82 @@ class Checker(unittest.TestCase):
         v = (ROOT / "tests" / "runs" / "vague.md").read_text()
         self.assertIn("photo or screenshot", v)
         self.assertNotIn("📞", v)
+
+
+def run_cli(*args):
+    d = tempfile.mkdtemp()
+    r = subprocess.run([sys.executable, "-I", str(ROOT / "scripts" / "triage.py"), *args],
+                       capture_output=True, text=True, cwd=d)
+    return r, Path(d) / ".grandma" / "steps.pdf"
+
+
+class Export(unittest.TestCase):
+    def test_demo_writes_large_print_pdf(self):
+        r, pdf = run_cli("--demo")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(pdf.exists())
+        self.assertEqual(r.stdout.strip().splitlines()[-1].split(" ")[:2], ["Export:", ".grandma/steps.pdf"])
+        data = pdf.read_bytes()
+        self.assertTrue(data.startswith(b"%PDF-"))
+        self.assertTrue(data.rstrip().endswith(b"%%EOF"))
+        self.assertEqual(pdf_mini.check_pdf(data), [])
+        self.assertIn(b"/F1 18.00 Tf", data)  # body text is large print
+
+    def test_json_part_still_parses(self):
+        r, _ = run_cli("--demo")
+        body = r.stdout[:r.stdout.rindex("\nExport:")]
+        res = json.loads(body)
+        self.assertEqual(res["export"], ".grandma/steps.pdf")
+        self.assertEqual(res["verdict"], "STOP: THIS IS A SCAM")
+
+    def test_scam_verdict_is_first_and_number_never_printed(self):
+        r, pdf = run_cli("--demo")
+        data = pdf.read_bytes()
+        first_text = re.search(rb"\(([^)]*)\) Tj", data).group(1)
+        self.assertEqual(first_text, b"STOP: THIS IS A SCAM")
+        self.assertIn(b"/F2 34.00 Tf", data)
+        self.assertNotIn(b"555", data)
+        self.assertNotIn(b"0199", data)
+
+    def test_verdicts_by_level(self):
+        self.assertEqual(triage.verdict(t("storage-full.txt", "iphone"))[0], "SAFE: NO SCAM SIGNS")
+        self.assertIn(triage.verdict(t("locked-account-text.txt"))[0], ("STOP: THIS IS A SCAM", "CAREFUL: COULD BE A SCAM"))
+        mild = triage.triage("Your Apple ID has been locked for security reasons. Sign in to Settings to unlock it.")
+        self.assertEqual(triage.verdict(mild)[0], "CAREFUL: COULD BE A SCAM")
+        cert = triage.triage("Your connection is not private. Attackers might be trying to steal your information.")
+        if cert["match"] == "not-private" and cert["scam"]["level"] == "low":
+            self.assertEqual(triage.verdict(cert)[0], "CAREFUL: COULD BE A SCAM")  # playbook says "check"
+        self.assertEqual(triage.verdict(t("scam-popup.txt"))[0], "STOP: THIS IS A SCAM")
+
+    def test_steps_and_checkpoints_numbered(self):
+        res = t("storage-full.txt", "iphone")
+        data = triage.steps_pdf(res)
+        self.assertEqual(pdf_mini.check_pdf(data), [])
+        for i in range(1, len(res["steps"]) + 1):
+            self.assertIn(f"{i}. ".encode(), data)
+        self.assertGreaterEqual(data.count(b"Checkpoint:"), len(res["steps"]) // 2)
+
+    def test_unknown_error_still_gets_a_page(self):
+        r, pdf = run_cli("Error 0x8007045D during copy")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(b"isn't in the list", pdf.read_bytes())
+
+    def test_empty_input_writes_nothing(self):
+        r, pdf = run_cli("")
+        self.assertEqual(r.returncode, 2)
+        self.assertFalse(pdf.exists())
+
+    def test_checker_accepts_the_saved_line(self):
+        for run in ["storage", "demo"]:
+            md = (ROOT / "tests" / "runs" / f"{run}.md").read_text()
+            scr = (ROOT / "tests" / "runs" / f"{run}.screen.txt").read_text()
+            md += "\n\n📎 Saved: .grandma/steps.pdf (large-print steps to print or text to whoever holds the device)\n"
+            self.assertEqual([r for r in cs.run_checks(md, scr) if not r[1]], [], run)
+
+    def test_deterministic(self):
+        _, a = run_cli("--demo")
+        _, b = run_cli("--demo")
+        self.assertEqual(a.read_bytes(), b.read_bytes())
 
 
 if __name__ == "__main__":

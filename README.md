@@ -54,6 +54,7 @@ my mom just sent me this from her iphone and is panicking. what do I tell her?
 - **🛠️ Steps:** at most 7, with the exact button names.
 - **📞 Read this out loud:** short sentences, colors and positions ("the gray gear"), checkpoints, and "if you see anything asking for money or a phone call, stop and tell me."
 - **🚫 Don't** and **🔁 If that didn't work**, with "call the number on your bill", never a number from a pop-up or a search.
+- **📎 A page to print:** `.grandma/steps.pdf`, large print (18 pt) with the verdict in big bold letters at the top, then numbered steps with tick boxes and checkpoints, for whoever is holding the device.
 
 ## Examples
 
@@ -93,6 +94,7 @@ python3 scripts/check_script.py tests/runs/storage.md --screen-file tests/runs/s
 SKILL.md                        the skill (instructions Claude follows)
 scripts/triage.py               matches the error to a playbook and scores scam red flags
 scripts/check_script.py         checks reading level, steps, jargon and the scam rule
+scripts/pdf_mini.py             tiny no-dependency PDF writer for the large-print page
 references/errors.json          12 plain-English playbooks with device-specific steps
 references/jargon.md            words the read-aloud script avoids
 samples/                        mockup screenshots (made-up brand) and error texts

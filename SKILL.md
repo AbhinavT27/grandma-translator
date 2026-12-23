@@ -23,9 +23,9 @@ Pass the exact words you read:
 python3 scripts/triage.py "<the words on the screen>" --device iphone|android|windows|mac
 ```
 
-It returns the likely error, plain-English meaning, tested steps for that device, don'ts, a fallback, and a **scam check** with red flags. Use its steps as your base. Rewrite them into your own simple words for the script, but don't add steps that change settings it didn't list. If it finds no match, work it out yourself and say "This one isn't in my list, so double-check each step on the screen."
+It returns the likely error, plain-English meaning, tested steps for that device, don'ts, a fallback, and a **scam check** with red flags. It also writes `.grandma/steps.pdf`: a large-print page (verdict in big bold letters at the top, then the numbered steps with tick boxes and checkpoints) to print or text to the person holding the device. Its last line says `Export: <path>`. Use its steps as your base. Rewrite them into your own simple words for the script, but don't add steps that change settings it didn't list. If it finds no match, work it out yourself and say "This one isn't in my list, so double-check each step on the screen."
 
-**No shell available?** The playbooks are in `references/errors.json`. Scam red flags: a phone number in a pop-up, "call support", "do not close this window", "your computer is infected", gift cards or crypto, remote access apps, links to "verify" a locked account, strange web addresses.
+**No shell available?** The playbooks are in `references/errors.json`. Scam red flags: a phone number in a pop-up, "call support", "do not close this window", "your computer is infected", gift cards or crypto, remote access apps, links to "verify" a locked account, strange web addresses. The large-print PDF needs the script, so say "No printable page this time (it needs the script)."
 
 ## 3. Scam rule (overrides everything)
 
@@ -61,6 +61,8 @@ The phone script, written to the relative, in second person. Rules:
 
 #### 🔁 If that didn't work
 One fallback, and who to call if needed: always "the number on your bill" or "the company's own website", never a number from a search result or a pop-up.
+
+End the reply with one line: "📎 Saved: .grandma/steps.pdf (large-print steps with tick boxes, to print or text to whoever is holding the device)", using the path from the script's `Export:` line.
 
 If a shell is available, check before showing:
 
