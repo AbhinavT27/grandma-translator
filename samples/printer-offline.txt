@@ -1,0 +1,3 @@
+Printer offline
+The printer "HP OfficeJet" is offline. Check the printer's power and connection.
+(Windows 11)

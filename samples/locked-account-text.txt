@@ -1,0 +1,2 @@
+Text message from +1 (555) 013-2244:
+Apple ID: Your account has been locked due to unusual sign-in activity. Tap here to verify within 24 hours: http://appleid-verify-secure.example/restore
